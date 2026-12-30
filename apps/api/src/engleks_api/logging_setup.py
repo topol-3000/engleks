@@ -69,3 +69,5 @@ def configure_logging(
         logger.propagate = True
     # SQLAlchemy logs every statement when its effective level is INFO.
     logging.getLogger("sqlalchemy").setLevel(logging.WARNING)
+    # The Anthropic SDK logs whole request bodies, users' text included, at DEBUG.
+    logging.getLogger("anthropic").setLevel(logging.WARNING)

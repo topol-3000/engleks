@@ -1,11 +1,15 @@
+import io
 import json
 import logging
 import logging.config
 
+import httpx2
 import pytest
 import structlog
+from anthropic import DefaultAsyncHttpxClient
 from uvicorn.config import LOGGING_CONFIG
 
+from engleks_api.infra.llm.claude_rewriter import ClaudeRewriter
 from engleks_api.logging_setup import configure_logging
 
 
@@ -87,3 +91,24 @@ def test_exception_logged_without_frame_locals(capsys):
     out = capsys.readouterr().out
     assert "SECRETINVITECODE" not in out
     assert "ValueError" in out
+
+
+async def test_sdk_debug_logs_never_contain_user_text():
+    reply = {"source_language": "en", "output_text": "x", "explanations": []}
+    body = {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-haiku-5-5",
+        "content": [{"type": "text", "text": json.dumps(reply)}],
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    }
+    transport = httpx2.MockTransport(lambda _: httpx2.Response(200, json=body))
+    client = DefaultAsyncHttpxClient(transport=transport)
+    stream = io.StringIO()
+    configure_logging("json", "DEBUG", stream)
+    await ClaudeRewriter("sk-test", 5, http_client=client).rewrite("secret words")
+    assert "llm_call" in stream.getvalue()
+    assert "secret words" not in stream.getvalue()

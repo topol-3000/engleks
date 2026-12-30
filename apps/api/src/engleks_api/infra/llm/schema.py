@@ -2,8 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
-# Sent to the proxy as the JSON schema of the reply. No length constraints: OpenAI's
-# strict mode rejects some keywords. Validators run on our side and are not in the schema.
+# Sent to Claude as the JSON schema of the reply. No length constraints: structured outputs
+# do not support them. Validators run on our side and are not in the schema.
 
 
 def _not_blank(value: str) -> str:
