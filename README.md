@@ -14,6 +14,12 @@ make up                 # Postgres, migrations, the API and the bot
 Create the key in the [Claude Console](https://platform.claude.com/settings/keys). The API is at
 http://localhost:8000/docs. `make down` stops the stack.
 
+Compose does not notice changed secret values, so after editing a key, token or password in `.env`:
+
+```bash
+docker compose up -d --force-recreate --no-deps api bot
+```
+
 To run the API and bot on the host instead:
 
 ```bash
