@@ -3,8 +3,6 @@ name: engleks
 x-api-env: &api-env
   API_LOG_FORMAT: json
   API_LOG_LEVEL: ${API_LOG_LEVEL:-INFO}
-  API_LLM_BASE_URL: http://litellm:4000/v1
-  API_LLM_MODEL: ${API_LLM_MODEL:-engleks-rewrite}
   API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-10}
   API_DAILY_TOKEN_BUDGET: ${API_DAILY_TOKEN_BUDGET:-200000}
   API_BOT_USERNAME: ${API_BOT_USERNAME:-}
@@ -15,8 +13,8 @@ x-api-secrets: &api-secrets
     target: api_db_connection_string
   - source: service_token
     target: api_service_token
-  - source: api_llm_key
-    target: api_llm_api_key
+  - source: anthropic_api_key
+    target: api_anthropic_api_key
 
 services:
   postgres:
@@ -28,11 +26,8 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets:
       - postgres_password
-      - litellm_db_password
     volumes:
       - pgdata:/var/lib/postgresql
-      # Runs only on an empty data directory: creates the proxy's role and database.
-      - ./postgres/init-litellm.sh:/docker-entrypoint-initdb.d/10-litellm.sh:ro
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
@@ -77,44 +72,6 @@ services:
       retries: 6
     restart: unless-stopped
 
-  litellm:
-    # Our thin image over the digest-pinned upstream one: see litellm/Dockerfile.
-    build:
-      context: litellm
-    image: engleks-litellm:local
-    entrypoint: ["/bin/sh", "/litellm/entrypoint.sh"]
-    environment:
-      LLM_UPSTREAM_MODEL: ${LLM_UPSTREAM_MODEL:?set LLM_UPSTREAM_MODEL}
-      LLM_UPSTREAM_API_BASE: ${LLM_UPSTREAM_API_BASE:?set LLM_UPSTREAM_API_BASE}
-      LITELLM_LOG: INFO # the image defaults to DEBUG, which logs request bodies
-    volumes:
-      - ./litellm:/litellm:ro
-    secrets:
-      - litellm_master_key
-      - litellm_db_password
-      - litellm_ui_username
-      - litellm_ui_password
-      - openai_api_key
-      - anthropic_api_key
-    networks: [default, llm]
-    # Admin UI at /ui: localhost only.
-    ports:
-      - "127.0.0.1:4000:4000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=3)"
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 90s # runs its Prisma migrations on startup
-    restart: unless-stopped
-
   bot:
     build:
       context: .
@@ -134,15 +91,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  ollama:
-    image: ollama/ollama:0.40.13@sha256:b2f0122c476bc9fe7ce679d8bb4bd555351e25e2554eefb156f61cb0a89cf429
-    profiles: [dev]
-    volumes:
-      - ollama:/root/.ollama
-    # Only litellm shares this network, so nothing else can reach ollama. Not internal:
-    # ollama pulls models through it. Pull with `docker compose exec ollama ollama pull ...`.
-    networks: [llm]
-
 secrets:
   postgres_password:
     environment: POSTGRES_PASSWORD
@@ -153,25 +101,8 @@ secrets:
     environment: BOT_SERVICE_TOKEN
   telegram_token:
     environment: BOT_TELEGRAM_TOKEN
-  api_llm_key:
-    environment: API_LLM_API_KEY
-  litellm_master_key:
-    environment: LITELLM_MASTER_KEY
-  litellm_db_password:
-    environment: LITELLM_DB_PASSWORD
-  litellm_ui_username:
-    environment: LITELLM_UI_USERNAME
-  litellm_ui_password:
-    environment: LITELLM_UI_PASSWORD
-  openai_api_key:
-    environment: OPENAI_API_KEY
   anthropic_api_key:
-    environment: ANTHROPIC_API_KEY
-
-networks:
-  default: {}
-  llm: {}
+    environment: API_ANTHROPIC_API_KEY
 
 volumes:
   pgdata:
-  ollama:

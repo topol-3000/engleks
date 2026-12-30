@@ -25,7 +25,7 @@ async def test_readyz_db_unreachable(client_for):
     settings = Settings(
         db_connection_string=SecretStr(f"postgresql+asyncpg://u:x@localhost:{free_port()}/engleks"),
         service_token=SecretStr("t"),
-        llm_api_key=SecretStr("unused"),
+        anthropic_api_key=SecretStr("unused"),
         _env_file=None,
     )
     start = time.monotonic()

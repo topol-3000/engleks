@@ -18,7 +18,7 @@ def interaction(user_id: uuid.UUID) -> Interaction:
         source_language=Language.EN,
         output_text="He goes home, right?",
         explanations=["Add -s to the verb after he, she or it."],
-        usage=Usage("ollama/qwen", "process_text.v5", 120, 45, Decimal("0.00012345")),
+        usage=Usage("claude-haiku-5-5", "process_text.v5", 120, 45, Decimal("0.00012345")),
         llm_response={
             "source_language": "en",
             "output_text": "He goes home, right?",
@@ -49,7 +49,7 @@ async def test_interaction_round_trip(sessions, register):
         user_id,
         Decimal("0.00012345"),
         "process_text.v5",
-        "ollama/qwen",
+        "claude-haiku-5-5",
     )
     assert row.source_language == "en"
     assert (row.input_text, row.output_text, row.tokens_in, row.tokens_out) == (

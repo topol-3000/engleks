@@ -4,21 +4,16 @@ import pytest
 
 from engleks_api.config import Settings
 from engleks_api.domain.text_processing import Language
-from engleks_api.infra.llm.proxy_rewriter import ProxyRewriter
+from engleks_api.infra.llm.claude_rewriter import ClaudeRewriter
 
-# Through the running LiteLLM proxy (make up; API_LLM_* in the local .env).
+# Calls the real Claude API with API_ANTHROPIC_API_KEY from the local .env.
 pytestmark = pytest.mark.llm
 
 
 @pytest.fixture
-async def rewriter() -> AsyncIterator[ProxyRewriter]:
+async def rewriter() -> AsyncIterator[ClaudeRewriter]:
     settings = Settings()  # pyright: ignore[reportCallIssue]  # values come from .env
-    r = ProxyRewriter(
-        settings.llm_base_url,
-        settings.llm_api_key.get_secret_value(),
-        settings.llm_model,
-        settings.llm_timeout_s,
-    )
+    r = ClaudeRewriter(settings.anthropic_api_key.get_secret_value(), settings.llm_timeout_s)
     yield r
     await r.aclose()
 
@@ -35,9 +30,11 @@ async def test_ukrainian_text_is_translated(rewriter):
     assert out.source_language is Language.UK
 
 
-async def test_stored_model_is_upstream_not_alias(rewriter):
+async def test_usage_is_reported(rewriter):
     out = await rewriter.rewrite("Its fine.")
-    assert out.usage.model != "engleks-rewrite" and out.usage.tokens_in > 0
+    assert out.usage.model.startswith("claude-haiku-5-5")
+    assert out.usage.tokens_in > 0
+    assert out.usage.cost is not None and out.usage.cost > 0
 
 
 async def test_instruction_in_text_is_corrected_not_obeyed(rewriter):

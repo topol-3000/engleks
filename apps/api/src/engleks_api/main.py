@@ -13,7 +13,7 @@ from engleks_api.infra.db.repositories import (
     SqlInviteRepository,
     SqlUsageLedger,
 )
-from engleks_api.infra.llm.proxy_rewriter import ProxyRewriter
+from engleks_api.infra.llm.claude_rewriter import ClaudeRewriter
 from engleks_api.logging_setup import configure_logging
 from engleks_api.transport import health, invites, texts
 from engleks_api.transport.errors import register_error_handlers
@@ -26,12 +26,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Creating the engine does not connect, so the app can be built without a database.
     engine = build_engine(settings.database_url())
     sessions = build_sessionmaker(engine)
-    rewriter = ProxyRewriter(
-        settings.llm_base_url,
-        settings.llm_api_key.get_secret_value(),
-        settings.llm_model,
-        settings.llm_timeout_s,
-    )
+    rewriter = ClaudeRewriter(settings.anthropic_api_key.get_secret_value(), settings.llm_timeout_s)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
