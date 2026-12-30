@@ -23,14 +23,14 @@ The MVP is built as sub-projects, each with its own spec: **Foundation** (done),
 | Lint, format check, types, import contracts | `make lint` |
 | Autofix | `make fmt` |
 | All tests (integration ones need Docker) | `make test` |
-| Tests without Docker | `uv run pytest packages/contracts/tests apps/api/tests/unit apps/bot/tests litellm/tests` |
+| Tests without Docker | `uv run pytest packages/contracts/tests apps/api/tests/unit apps/bot/tests` |
 | One test | `uv run pytest apps/api/tests/unit/test_x.py -k name` |
 | Tests that call a real LLM | `make test-llm` |
 | Postgres for local runs | `make dev-db` |
 | Apply migrations | `make migrate` |
 | New migration from models | `make revision m="add interaction"`, then review the file |
 | Full stack / stop it | `make up` / `make down` |
-| Production stack (needs an external Postgres and LiteLLM) | `docker compose -f compose.prod.yaml up -d --build` |
+| Production stack (needs an external Postgres) | `docker compose -f compose.prod.yaml up -d --build` |
 | Trivy scan | `make scan` |
 | Create an invite (stack running) | `make invite [note=..] [uses=..] [days=..]` |
 | Any admin command (stack running) | `make admin a="user disable <id>"` |
@@ -53,7 +53,7 @@ apps/api/src/engleks_api/
   application/     use cases, one module each
   domain/          entities, value objects, ports (Protocol); no I/O
   infra/db/        SQLAlchemy Base, engine, repositories
-  infra/llm/       provider adapters, prompts/ (versioned templates)
+  infra/llm/       Claude adapter, prompts/ (versioned templates)
 apps/api/migrations/   Alembic
 apps/api/tests/        unit/ (no Docker), integration/ (testcontainers Postgres)
 apps/bot/src/engleks_bot/
@@ -63,9 +63,7 @@ apps/bot/src/engleks_bot/
   handlers/        aiogram routers
   rendering/       message splitting (4096 chars), keyboards
 packages/contracts/src/engleks_contracts/   wire DTOs, error codes, shared enums
-litellm/   the local LiteLLM proxy: image, config, generate_key.py
-postgres/  init script: the proxy's role and database
-compose.yaml        local stack: postgres, litellm, migrate, api, bot, ollama (dev profile)
+compose.yaml        local stack: postgres, migrate, api, bot
 compose.prod.yaml   production stack, standalone: migrate, api, bot
 .railway/          Railway IaC (railway.ts); plan/apply run in CI
 docs/deployment/  runbooks
@@ -83,7 +81,7 @@ main.py wires infra adapters into use cases
 1. No upward imports between the API layers.
 2. `infra` imports only `domain`. `application` and `domain` never import `infra`.
 3. `domain` and `application` import no frameworks: no fastapi, sqlalchemy, httpx,
-   litellm, aiogram.
+   anthropic, aiogram.
 4. `engleks_api` and `engleks_bot` never import each other.
 5. `engleks_contracts` depends only on pydantic. In the API, only `transport` imports it; the
    domain keeps its own types and `transport` maps between them. When an enum (language)
@@ -107,7 +105,7 @@ Never add an import-linter exception to get green; change the design instead.
 | a DB table | model on `Base` in `infra/db/` + `make revision m="..."` |
 | a repository | port in `domain/ports.py`, adapter in `infra/db/repositories.py` that takes the `async_sessionmaker` and opens one session and transaction per method (see `SqlInteractionRepository`); built in `create_app()` (or `cli.py`), never in `transport` |
 | a per-user counter or quota | port like `UsageLedger` (the adapter counts with an upsert and the DB clock; the use case decides), adapter in `infra/db/repositories.py` |
-| an LLM-backed task | task-level port in `domain/ports.py` (e.g. `TextRewriter`), adapter in `infra/llm/` that calls only the LiteLLM proxy over `httpx2` and validates the output into an infra Pydantic model (see `ProxyRewriter`) |
+| an LLM-backed task | task-level port in `domain/ports.py` (e.g. `TextRewriter`), adapter in `infra/llm/` that calls Claude through the `anthropic` SDK and validates the output into an infra Pydantic model (see `ClaudeRewriter`) |
 | a prompt | `infra/llm/prompts/<name>.v<N>.j2`; a changed prompt is a new version, never an edit |
 | an endpoint that needs the caller | `auth: Annotated[AuthContext, Depends(auth_context)]` from `transport/auth.py`; use cases receive `AuthContext`, never headers |
 | an endpoint that runs before the caller has an account | `caller: Annotated[Caller, Depends(bot_caller)]` from `transport/auth.py` (see `transport/invites.py`) |
@@ -127,10 +125,9 @@ Never add an import-linter exception to get green; change the design instead.
   from environment variables in `compose.prod.yaml`.
 - LLM output is always parsed into a Pydantic model; raw LLM text never reaches the domain.
 - The user's text goes to the LLM only as the user message, wrapped verbatim in `<text>` tags;
-  instructions to the model (including the retry's schema correction) are system messages.
-- The API calls LLMs only through an OpenAI-compatible endpoint (`API_LLM_BASE_URL`), never
-  a provider SDK; locally that is the LiteLLM proxy. The API never depends on the `litellm`
-  package.
+  instructions to the model go in the system prompt.
+- The API calls only Claude, through the official `anthropic` SDK, inside `infra/llm/`. Model,
+  effort and prices are constants in the adapter; change the prices together with the model.
 - Migrations run in the `migrate` Compose service, or Railway's pre-deploy command in production, never on API startup. A test runs
   `alembic check`, so models and migrations must match. Never edit a migration that is on
   `main`; add a new one.

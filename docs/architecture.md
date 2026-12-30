@@ -24,9 +24,7 @@ flowchart LR
   APP --> LLM[LLM Gateway]
   APP --> REPO[Repositories]
   REPO --> PG[(PostgreSQL)]
-  LLM --> PROXY["LiteLLM proxy"]
-  PROXY --> P1[Cloud LLM]
-  PROXY -.-> P2["Ollama (dev)"]
+  LLM --> CLAUDE["Claude API (Haiku 5.5)"]
 ```
 
 **Bot**: receives messages, calls the API and renders the reply. Long replies are split into 4096-character messages. The bot has no database and no business logic.
@@ -41,16 +39,15 @@ flowchart LR
 **LLM Gateway**:
 
 - Task-level ports (`TextRewriter`), not a generic `LLMProvider`, so prompts and schemas stay in infra.
-- One adapter per port, calling only the LiteLLM proxy (a Compose service). Provider keys, model choice and routing live in the proxy; it serves a cloud LLM in prod and Ollama in dev, and Ollama is reachable only from the proxy.
+- One adapter per port, calling Claude through the official `anthropic` SDK. Model, effort and prices are constants in the adapter; the API key and timeout are settings.
 - Versioned prompt templates.
-- Structured output validated with Pydantic, with one retry on invalid JSON.
+- Claude enforces the JSON schema of the reply, and Pydantic validates it. There is no corrective retry: an unusable reply fails, and its tokens still count. The SDK retries a failed call once.
 
 **Persistence**: PostgreSQL with SQLAlchemy and Alembic. Raw LLM responses, including the lessons, are stored as JSONB.
 
 The migration history was reset before release to a single `0001`. A local database still at an
 older revision fails `make migrate` with "Can't locate revision". Recreate only the API's database,
-then migrate. Do not use `docker compose down -v`: it also wipes the LiteLLM database (its keys) and
-the Ollama models.
+then migrate. `docker compose down -v` works too: it wipes only the local database.
 
 ```bash
 docker compose exec postgres psql -U engleks -d postgres \
@@ -130,6 +127,6 @@ The dashboard calls the same admin use cases as the `engleks-admin` CLI; it adds
 
 ## 9. Runtime
 
-Locally, Docker Compose with the services `api`, `bot` (long polling for the MVP), `postgres` and `litellm` (the LLM proxy, with its own database on the same Postgres server), plus `ollama` in dev. Configuration comes from env, with secrets kept separately. Token usage and cost are logged.
+Locally, Docker Compose with the services `api`, `bot` (long polling for the MVP), `postgres` and `migrate` (a one-off job before `api`). Configuration comes from env, with secrets kept separately. Token usage and cost are logged.
 
-Production runs on Railway: `api`, `bot` and a managed Postgres 18, connected over Railway's private network, with no public domain. Migrations run as the api's pre-deploy command (`alembic upgrade head`). The LiteLLM proxy runs outside Railway; the api reaches it through `API_LLM_BASE_URL`. See the runbook, [docs/deployment/railway.md](deployment/railway.md).
+Production runs on Railway: `api`, `bot` and a managed Postgres 18, connected over Railway's private network, with no public domain. Migrations run as the api's pre-deploy command (`alembic upgrade head`). The api calls the Claude API over the internet. See the runbook, [docs/deployment/railway.md](deployment/railway.md).
