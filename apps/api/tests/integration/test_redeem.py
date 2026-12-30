@@ -20,7 +20,7 @@ UNAUTHORIZED = {"code": "unauthorized", "message": "Unauthorized"}
 
 class FakeRewriter:
     async def rewrite(self, text: str) -> RewriteOutcome:
-        usage = Usage("ollama_chat/gemma3:4b", "process_text.v5", 10, 5, Decimal("0.0001"))
+        usage = Usage("claude-haiku-5-5", "process_text.v5", 10, 5, Decimal("0.0001"))
         return RewriteOutcome(Language.EN, "He goes home.", ["Add -s."], usage, {})
 
 

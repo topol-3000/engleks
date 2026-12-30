@@ -1,65 +1,66 @@
+# Local stack. Start order: postgres → migrate (runs once, then exits) → api → bot.
+#
+# Values come from .env (see .env.example). Plain settings are passed as environment
+# variables. Passwords, tokens and connection strings are mounted as /run/secrets/<target>,
+# and the apps read them from there.
 name: engleks
 
-x-api-env: &api-env
-  API_LOG_FORMAT: json
-  API_LOG_LEVEL: ${API_LOG_LEVEL:-INFO}
-  API_LLM_BASE_URL: http://litellm:4000/v1
-  API_LLM_MODEL: ${API_LLM_MODEL:-engleks-rewrite}
-  API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-10}
-  API_DAILY_TOKEN_BUDGET: ${API_DAILY_TOKEN_BUDGET:-200000}
-  API_BOT_USERNAME: ${API_BOT_USERNAME:-}
-
-# migrate builds the full Settings in env.py, so it gets the same secrets as api.
-x-api-secrets: &api-secrets
-  - source: db_connection_string
-    target: api_db_connection_string
-  - source: service_token
-    target: api_service_token
-  - source: api_llm_key
-    target: api_llm_api_key
-
 services:
+  # The database.
   postgres:
     # Keep in sync with POSTGRES_IMAGE in apps/api/tests/integration/conftest.py.
     image: postgres:18.6-trixie@sha256:3a4264520e121176619f54ff867d12774bc81e95e7b84db58d63bccdb6144b81
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-engleks}
-      POSTGRES_DB: ${POSTGRES_DB:-engleks}
+      POSTGRES_USER: engleks
+      POSTGRES_DB: engleks
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets:
       - postgres_password
-      - litellm_db_password
     volumes:
       - pgdata:/var/lib/postgresql
-      # Runs only on an empty data directory: creates the proxy's role and database.
-      - ./postgres/init-litellm.sh:/docker-entrypoint-initdb.d/10-litellm.sh:ro
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
       # -h forces TCP: during first init the entrypoint's temporary server listens on the
       # Unix socket only, so a socket check would pass before postgres accepts connections.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "engleks", "-d", "engleks"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  # Applies database migrations.
   migrate:
     # Reuses the image built by the api service; building it twice in parallel collides.
     image: engleks-api:local
     pull_policy: never
     command: ["alembic", "upgrade", "head"]
-    environment: *api-env
-    secrets: *api-secrets
+    environment:
+      API_LOG_FORMAT: json
+      API_LOG_LEVEL: ${API_LOG_LEVEL:-INFO}
+    # It uses only the database, but loads the API's full Settings, which require all three.
+    secrets: &api-secrets
+      - source: db_connection_string
+        target: api_db_connection_string
+      - source: service_token
+        target: api_service_token
+      - source: anthropic_api_key
+        target: api_anthropic_api_key
     depends_on:
       postgres:
         condition: service_healthy
 
+  # The HTTP API: talks to postgres and Claude.
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
     image: engleks-api:local
-    environment: *api-env
+    environment:
+      API_LOG_FORMAT: json
+      API_LOG_LEVEL: ${API_LOG_LEVEL:-INFO}
+      API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-10}
+      API_DAILY_TOKEN_BUDGET: ${API_DAILY_TOKEN_BUDGET:-200000}
+      API_BOT_USERNAME: ${API_BOT_USERNAME:-}
     secrets: *api-secrets
     ports:
       - "127.0.0.1:8000:8000"
@@ -77,44 +78,7 @@ services:
       retries: 6
     restart: unless-stopped
 
-  litellm:
-    # Our thin image over the digest-pinned upstream one: see litellm/Dockerfile.
-    build:
-      context: litellm
-    image: engleks-litellm:local
-    entrypoint: ["/bin/sh", "/litellm/entrypoint.sh"]
-    environment:
-      LLM_UPSTREAM_MODEL: ${LLM_UPSTREAM_MODEL:?set LLM_UPSTREAM_MODEL}
-      LLM_UPSTREAM_API_BASE: ${LLM_UPSTREAM_API_BASE:?set LLM_UPSTREAM_API_BASE}
-      LITELLM_LOG: INFO # the image defaults to DEBUG, which logs request bodies
-    volumes:
-      - ./litellm:/litellm:ro
-    secrets:
-      - litellm_master_key
-      - litellm_db_password
-      - litellm_ui_username
-      - litellm_ui_password
-      - openai_api_key
-      - anthropic_api_key
-    networks: [default, llm]
-    # Admin UI at /ui: localhost only.
-    ports:
-      - "127.0.0.1:4000:4000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=3)"
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 90s # runs its Prisma migrations on startup
-    restart: unless-stopped
-
+  # The Telegram bot: talks to Telegram and the API, never to postgres.
   bot:
     build:
       context: .
@@ -125,53 +89,27 @@ services:
       BOT_LOG_FORMAT: json
       BOT_LOG_LEVEL: ${BOT_LOG_LEVEL:-INFO}
     secrets:
-      - source: service_token
-        target: bot_service_token
       - source: telegram_token
         target: bot_telegram_token
+      - source: service_token
+        target: bot_service_token
     depends_on:
       api:
         condition: service_healthy
     restart: unless-stopped
 
-  ollama:
-    image: ollama/ollama:0.40.13@sha256:b2f0122c476bc9fe7ce679d8bb4bd555351e25e2554eefb156f61cb0a89cf429
-    profiles: [dev]
-    volumes:
-      - ollama:/root/.ollama
-    # Only litellm shares this network, so nothing else can reach ollama. Not internal:
-    # ollama pulls models through it. Pull with `docker compose exec ollama ollama pull ...`.
-    networks: [llm]
-
+# Secret name → the .env variable it comes from.
 secrets:
-  postgres_password:
+  postgres_password: # postgres
     environment: POSTGRES_PASSWORD
-  # Not API_DB_CONNECTION_STRING: that one is for local runs, which reach localhost.
-  db_connection_string:
+  db_connection_string: # migrate, api
     environment: CONTAINER_DB_CONNECTION_STRING
-  service_token:
+  anthropic_api_key: # migrate, api
+    environment: API_ANTHROPIC_API_KEY
+  service_token: # migrate, api, bot
     environment: BOT_SERVICE_TOKEN
-  telegram_token:
+  telegram_token: # bot
     environment: BOT_TELEGRAM_TOKEN
-  api_llm_key:
-    environment: API_LLM_API_KEY
-  litellm_master_key:
-    environment: LITELLM_MASTER_KEY
-  litellm_db_password:
-    environment: LITELLM_DB_PASSWORD
-  litellm_ui_username:
-    environment: LITELLM_UI_USERNAME
-  litellm_ui_password:
-    environment: LITELLM_UI_PASSWORD
-  openai_api_key:
-    environment: OPENAI_API_KEY
-  anthropic_api_key:
-    environment: ANTHROPIC_API_KEY
-
-networks:
-  default: {}
-  llm: {}
 
 volumes:
   pgdata:
-  ollama:

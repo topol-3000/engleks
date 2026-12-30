@@ -41,7 +41,7 @@ venvPath = "."
 venv = ".venv"
 
 [tool.pytest.ini_options]
-testpaths = ["packages/contracts/tests", "apps/api/tests", "apps/bot/tests", "litellm/tests"]
+testpaths = ["packages/contracts/tests", "apps/api/tests", "apps/bot/tests"]
 addopts = "--import-mode=importlib -m 'not llm'"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -93,7 +93,7 @@ forbidden_modules = [
     "asyncpg",
     "httpx",
     "httpx2",
-    "litellm",
+    "anthropic",
     "aiogram",
 ]
 
@@ -120,7 +120,7 @@ forbidden_modules = [
     "alembic",
     "httpx",
     "httpx2",
-    "litellm",
+    "anthropic",
     "aiogram",
     "structlog",
     "pydantic_settings",

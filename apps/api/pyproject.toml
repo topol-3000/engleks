@@ -4,10 +4,10 @@ version = "0.0.0"
 requires-python = ">=3.14"
 dependencies = [
     "alembic",
+    "anthropic>=2.25",
     "asyncpg",
     "engleks-contracts",
     "fastapi>=0.115",
-    "httpx2>=2.16.0",
     "jinja2>=3.1.6",
     "pydantic-settings>=2.6",
     "sqlalchemy[asyncio]>=2.0",

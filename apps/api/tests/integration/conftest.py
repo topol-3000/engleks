@@ -59,7 +59,7 @@ def app() -> FastAPI:
         Settings(
             db_connection_string=SecretStr("postgresql+asyncpg://u:unused@localhost/engleks"),
             service_token=SecretStr(SERVICE_TOKEN),
-            llm_api_key=SecretStr("unused"),
+            anthropic_api_key=SecretStr("unused"),
             _env_file=None,
         )
     )
@@ -87,7 +87,7 @@ def pg_settings(postgres: PostgresContainer) -> Settings:
     return Settings(
         db_connection_string=SecretStr(postgres.get_connection_url()),
         service_token=SecretStr(SERVICE_TOKEN),
-        llm_api_key=SecretStr("unused"),
+        anthropic_api_key=SecretStr("unused"),
         _env_file=None,
     )
 

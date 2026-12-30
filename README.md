@@ -7,35 +7,26 @@ every change. A FastAPI service does the work; an aiogram bot is a thin client o
 
 ```bash
 make install
-cp .env.example .env    # set BOT_TELEGRAM_TOKEN to run the bot; change the LITELLM_* values
-make up                 # the whole stack, with the LiteLLM proxy and Ollama (dev profile)
-docker compose exec ollama ollama pull gemma3:4b
-make llm-key            # paste the printed API_LLM_API_KEY line into .env
-# Secret values are not part of Compose's change detection, so force the restart:
-docker compose up -d --force-recreate --no-deps api
+cp .env.example .env    # set API_ANTHROPIC_API_KEY and BOT_TELEGRAM_TOKEN
+make up                 # Postgres, migrations, the API and the bot
 ```
 
-The API is at http://localhost:8000/docs and the LiteLLM Admin UI at
-http://127.0.0.1:4000/ui (log in with `LITELLM_UI_USERNAME`/`LITELLM_UI_PASSWORD`).
-`make down` stops the stack.
+Create the key in the [Claude Console](https://platform.claude.com/settings/keys). The API is at
+http://localhost:8000/docs. `make down` stops the stack.
 
-To run the API and bot on the host instead, keep `make up` running for the proxy and:
+Compose does not notice changed secret values, so after editing a key, token or password in `.env`:
 
 ```bash
-docker compose stop api bot
+docker compose up -d --force-recreate --no-deps api bot
+```
+
+To run the API and bot on the host instead:
+
+```bash
+make dev-db
 make migrate
 uv run uvicorn engleks_api.main:create_app --factory --reload
 uv run engleks-bot
-```
-
-**Existing dev volume:** Postgres creates the proxy's role and database only on an empty
-data directory. If your `pgdata` volume predates the proxy, recreate it once
-(`make down`, `docker volume rm engleks_pgdata`, `make up`; this deletes local data), or
-keep the data and run the init script once against it:
-
-```bash
-docker compose up -d postgres
-docker compose exec postgres sh /docker-entrypoint-initdb.d/10-litellm.sh
 ```
 
 The bot is invite-only: run `make invite` and send yourself the printed code to get in.

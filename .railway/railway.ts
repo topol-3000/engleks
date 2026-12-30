@@ -29,9 +29,7 @@ export default defineRailway(() => {
         "postgresql+asyncpg://${{postgres.PGUSER}}:${{postgres.PGPASSWORD}}" +
         "@${{postgres.PGHOST}}:${{postgres.PGPORT}}/${{postgres.PGDATABASE}}",
       API_SERVICE_TOKEN: preserve(),
-      API_LLM_API_KEY: preserve(),
-      API_LLM_BASE_URL: preserve(),
-      API_LLM_MODEL: "engleks-rewrite",
+      API_ANTHROPIC_API_KEY: preserve(),
       API_RATE_LIMIT_PER_MINUTE: "10",
       API_DAILY_TOKEN_BUDGET: "200000",
       // The production bot's username without "@", set in the Railway UI next to BOT_TELEGRAM_TOKEN.

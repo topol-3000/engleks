@@ -1,6 +1,6 @@
 # Production stack: only the api and the bot run here (migrate is a one-off job before api).
-# Postgres and the LiteLLM proxy run elsewhere, so this file stands alone: do not combine it
-# with compose.yaml. Run with `docker compose -f compose.prod.yaml up -d --build`, or set
+# Postgres runs elsewhere, so this file stands alone: do not combine it with compose.yaml.
+# Run with `docker compose -f compose.prod.yaml up -d --build`, or set
 # COMPOSE_FILE=compose.prod.yaml in the server's .env.
 #
 # Every setting is an environment variable on the service that uses it.
@@ -31,7 +31,7 @@ services:
       # env.py builds the full Settings, so migrate needs the api's required values too.
       API_DB_CONNECTION_STRING: ${API_DB_CONNECTION_STRING:?set API_DB_CONNECTION_STRING}
       API_SERVICE_TOKEN: ${API_SERVICE_TOKEN:?set API_SERVICE_TOKEN}
-      API_LLM_API_KEY: ${API_LLM_API_KEY:?set API_LLM_API_KEY}
+      API_ANTHROPIC_API_KEY: ${API_ANTHROPIC_API_KEY:?set API_ANTHROPIC_API_KEY}
       API_LOG_FORMAT: json
       API_LOG_LEVEL: ${API_LOG_LEVEL:-INFO}
 
@@ -44,9 +44,7 @@ services:
     environment:
       API_DB_CONNECTION_STRING: ${API_DB_CONNECTION_STRING:?set API_DB_CONNECTION_STRING}
       API_SERVICE_TOKEN: ${API_SERVICE_TOKEN:?set API_SERVICE_TOKEN}
-      API_LLM_API_KEY: ${API_LLM_API_KEY:?set API_LLM_API_KEY}
-      API_LLM_BASE_URL: ${API_LLM_BASE_URL:?set API_LLM_BASE_URL}
-      API_LLM_MODEL: ${API_LLM_MODEL:-engleks-rewrite}
+      API_ANTHROPIC_API_KEY: ${API_ANTHROPIC_API_KEY:?set API_ANTHROPIC_API_KEY}
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-10}
       API_DAILY_TOKEN_BUDGET: ${API_DAILY_TOKEN_BUDGET:-200000}
       API_BOT_USERNAME: ${API_BOT_USERNAME:-}

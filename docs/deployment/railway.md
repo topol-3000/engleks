@@ -11,7 +11,7 @@ flowchart LR
   TG[Telegram] <-->|long polling| BOT[bot]
   BOT -->|"http://api.railway.internal:8000"| API[api]
   API -->|postgres.railway.internal| PG[(postgres)]
-  API -->|API_LLM_BASE_URL| PROXY["LiteLLM proxy (external)"]
+  API -->|HTTPS| CLAUDE["Claude API (external)"]
   GH[GitHub main] -->|"autodeploy after CI"| API
   GH -->|"autodeploy after CI"| BOT
 ```
@@ -25,8 +25,8 @@ One Railway project, `engleks`, environment `production`, region `europe-west4`
 | `api` | `apps/api/Dockerfile`. Migrations run as its pre-deploy command; Railway checks `GET /readyz` before switching traffic. No public domain |
 | `bot` | `apps/bot/Dockerfile`. Long polling, exactly one replica |
 
-Traffic between them stays on Railway's private network. The LiteLLM proxy runs outside
-Railway; the api reaches it through `API_LLM_BASE_URL`.
+Traffic between them stays on Railway's private network. The api calls the Claude API over the
+internet.
 
 ### Cost
 
@@ -40,7 +40,7 @@ Estimated from Railway's published rates at MVP traffic:
 | **usage total** | | **≈ $4–7** |
 
 On the Hobby plan ($5 including $5 of usage) that is about $5–7 a month; Pro ($20 including
-$20) covers it flat. LLM tokens and LiteLLM hosting are extra. Railway's usage page is the real
+$20) covers it flat. Claude API tokens are extra. Railway's usage page is the real
 number once the services have run for a few days.
 
 ## Bootstrap (one time)
@@ -69,8 +69,7 @@ and their values exist only in Railway. Never put them in git, CI or a commit me
 | Variable | Service | Where the value comes from | Seal? |
 | --- | --- | --- | --- |
 | `API_SERVICE_TOKEN` | api | `openssl rand -hex 32` | **No**: the bot's `BOT_SERVICE_TOKEN` references it, and a sealed variable cannot be referenced |
-| `API_LLM_API_KEY` | api | the LiteLLM virtual key for the api | Yes |
-| `API_LLM_BASE_URL` | api | the LiteLLM proxy's URL | No |
+| `API_ANTHROPIC_API_KEY` | api | the [Claude Console](https://platform.claude.com/settings/keys), ideally in a workspace of its own with a spend limit | Yes |
 | `API_BOT_USERNAME` | api | the production bot's username, without `@` (BotFather). Not a secret; optional, without it `engleks-admin` prints no t.me link | No |
 | `BOT_TELEGRAM_TOKEN` | bot | BotFather | Yes |
 
@@ -165,5 +164,18 @@ engleks-admin --help   # every other admin command
 - Secrets are entered by hand in Railway; Infisical as their source is a follow-up.
 - No staging or PR environments.
 - No alerting or uptime monitoring.
-- `/readyz` probes only the database: a broken LiteLLM proxy does not fail a deploy. Check a
-  real message in Telegram after changes to the LLM settings.
+- `/readyz` probes only the database: Anthropic being unreachable does not fail a deploy, and
+  neither does a wrong key. Check a real message in Telegram after changes to the LLM settings.
+
+## Moving off LiteLLM
+
+One time, for the release that replaces the external proxy with direct Claude calls:
+
+1. Create the production key in the Claude Console, in its own workspace with a spend limit.
+2. Note the current values of the `API_LLM_*` variables: the apply removes them, and a rollback
+   needs them. A sealed value cannot be read back, so keep the proxy's key somewhere else.
+3. Set `API_ANTHROPIC_API_KEY` on `api` and seal it. This changes the environment, which makes
+   the plan pinned on the PR stale: re-run the `Railway plan` workflow and review the new plan.
+4. Merge, then send the bot one message.
+5. Once it works, shut down the proxy and revoke its provider keys. Until then keep it running, so
+   a rollback stays possible: restore the `API_LLM_*` variables, then redeploy the old release.

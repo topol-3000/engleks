@@ -22,10 +22,8 @@ class Settings(BaseSettings):
     db_connection_string: SecretStr
     # Shared with the bot. Never empty, or an empty X-Bot-Token would authenticate.
     service_token: SecretStr = Field(min_length=1)
-    # The LiteLLM proxy's OpenAI-compatible endpoint and the API's virtual key.
-    llm_base_url: str = "http://localhost:4000/v1"
-    llm_model: str = "engleks-rewrite"
-    llm_api_key: SecretStr
+    # Never empty, or the SDK would look for other credentials in the environment.
+    anthropic_api_key: SecretStr = Field(min_length=1)
     llm_timeout_s: float = 60
     # Per-user defaults; a user's own overrides take precedence.
     rate_limit_per_minute: int = Field(default=10, ge=1)
