@@ -24,7 +24,7 @@ flowchart LR
   APP --> LLM[LLM Gateway]
   APP --> REPO[Repositories]
   REPO --> PG[(PostgreSQL)]
-  LLM --> CLAUDE["Claude API (Haiku 5.5)"]
+  LLM --> CLAUDE["Claude API (Sonnet 5.6)"]
 ```
 
 **Bot**: receives messages, calls the API and renders the reply. Long replies are split into 4096-character messages. The bot has no database and no business logic.

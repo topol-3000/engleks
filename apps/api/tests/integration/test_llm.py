@@ -32,7 +32,7 @@ async def test_ukrainian_text_is_translated(rewriter):
 
 async def test_usage_is_reported(rewriter):
     out = await rewriter.rewrite("Its fine.")
-    assert out.usage.model.startswith("claude-haiku-5-5")
+    assert out.usage.model.startswith("claude-sonnet-5-6")
     assert out.usage.tokens_in > 0
     assert out.usage.cost is not None and out.usage.cost > 0
 

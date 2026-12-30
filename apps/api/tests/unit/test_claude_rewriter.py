@@ -48,7 +48,7 @@ def message(
             "id": "msg_1",
             "type": "message",
             "role": "assistant",
-            "model": "claude-haiku-5-5",
+            "model": "claude-sonnet-5-6",
             "content": content,
             "stop_reason": stop_reason,
             "stop_sequence": None,
@@ -95,7 +95,7 @@ async def test_valid_reply():
     out = await make(lambda _: message(VALID)).rewrite(TEXT)
     assert (out.source_language, out.output_text) == (Language.EN, "He goes home.")
     assert out.explanations == ["Add -s to the verb after he, she or it: 'He goes home.'"]
-    assert out.usage == Usage("claude-haiku-5-5", "process_text.v6", 100, 50, Decimal("0.000035"))
+    assert out.usage == Usage("claude-sonnet-5-6", "process_text.v6", 100, 50, Decimal("0.0007"))
     assert out.llm_response == json.loads(VALID)
 
 
@@ -105,13 +105,13 @@ async def test_request_shape():
     body = json.loads(seen[0].content)
     assert seen[0].url.path == "/v1/messages"
     assert seen[0].headers["Authorization"] == "Bearer sk-test"
-    assert (body["model"], body["max_tokens"]) == ("claude-haiku-5-5", 16000)
-    assert body["output_config"]["effort"] == "high"
+    assert (body["model"], body["max_tokens"]) == ("claude-sonnet-5-6", 16000)
+    assert body["output_config"]["effort"] == "medium"
     assert body["output_config"]["format"] == {
         "type": "json_schema",
         "schema": LLMRewrite.model_json_schema(),
     }
-    # Haiku 5.5 rejects non-default sampling, and thinks adaptively by default.
+    # Sonnet 5.6 rejects non-default sampling, and always thinks adaptively.
     assert "temperature" not in body
     assert "thinking" not in body
     assert body["messages"] == [{"role": "user", "content": "<text>He go home.</text>"}]
@@ -149,11 +149,11 @@ async def test_unusable_output_fails_and_counts_usage(bad):
     assert e.value.reason == "invalid_output"
     assert len(seen) == 1
     assert e.value.usage == Usage(
-        "claude-haiku-5-5", "process_text.v6", 100, 50, Decimal("0.000035")
+        "claude-sonnet-5-6", "process_text.v6", 100, 50, Decimal("0.0007")
     )
 
 
-@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens"])
+@pytest.mark.parametrize("stop_reason", ["refusal", "max_tokens", "schema_enforcement_failed"])
 async def test_other_stop_reasons_fail_and_count_usage(stop_reason):
     with pytest.raises(RewriteFailed) as e:
         await make(lambda _: message(None, stop_reason=stop_reason)).rewrite(TEXT)

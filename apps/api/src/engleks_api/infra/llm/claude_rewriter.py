@@ -27,10 +27,10 @@ log = structlog.stdlib.get_logger()
 PROMPT_VERSION = "process_text.v6"
 
 # The prices belong to the model: change them together.
-_MODEL = "claude-haiku-5-5"
-_USD_PER_TOKEN_IN = Decimal("0.10") / 1_000_000
-_USD_PER_TOKEN_OUT = Decimal("0.50") / 1_000_000
-_EFFORT = "high"
+_MODEL = "claude-sonnet-5-6"
+_USD_PER_TOKEN_IN = Decimal("2") / 1_000_000
+_USD_PER_TOKEN_OUT = Decimal("10") / 1_000_000
+_EFFORT = "medium"
 _MAX_TOKENS = 16_000  # Thinking counts towards it too.
 # Two attempts at the default timeout still fit in the bot's BOT_PROCESS_TIMEOUT_S.
 _MAX_RETRIES = 1
