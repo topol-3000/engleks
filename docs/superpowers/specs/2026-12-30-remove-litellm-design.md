@@ -1,6 +1,6 @@
 # Remove LiteLLM: Design
 
-Status: draft for review · Date: 2026-12-30 · Related: [MVP Architecture](../../architecture.md), [Core Slice](2026-11-01-core-slice-design.md), [Railway Deployment](2026-11-12-railway-deployment-design.md)
+Status: approved · Date: 2026-12-30 · Related: [MVP Architecture](../../architecture.md), [Core Slice](2026-11-01-core-slice-design.md), [Railway Deployment](2026-11-12-railway-deployment-design.md)
 
 ## 1. Goal
 
@@ -8,7 +8,8 @@ Simplify the app as far as possible. Engleks will use one provider, Anthropic, a
 Claude Haiku 5.5, so a proxy that routes between providers no longer earns its place. The API
 calls Claude directly and LiteLLM disappears from code, local stack, production and docs.
 
-Done means: no reference to LiteLLM or Ollama outside `docs/superpowers/` (historical records),
+Done means: no reference to LiteLLM or Ollama outside `docs/superpowers/` (historical records) and the
+runbook's migration note,
 `make lint && make test` pass, `make test-llm` passes against the real API, and `make up` starts
 only `postgres`, `migrate`, `api` and `bot`.
 
@@ -56,6 +57,7 @@ Failures map to `RewriteFailed`, which the client still sees as `LLM_UNAVAILABLE
 | Connection failure | `connection_error` | none |
 | HTTP error | `http_<status>` | none |
 | `stop_reason` other than `end_turn` (`refusal`, `max_tokens`, ...) | the stop reason | yes |
+| A 200 whose body is not a message | `malformed_response` | none |
 | No text, invalid JSON or blank fields | `invalid_output` | yes |
 
 ## 4. Configuration
