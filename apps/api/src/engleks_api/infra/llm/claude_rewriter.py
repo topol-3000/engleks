@@ -1,3 +1,4 @@
+import json
 import time
 from decimal import Decimal
 
@@ -103,10 +104,10 @@ class ClaudeRewriter:
             raise RewriteFailed("connection_error") from None
         except APIStatusError as exc:
             raise RewriteFailed(f"http_{exc.status_code}") from None
+        except json.JSONDecodeError:
+            raise RewriteFailed("malformed_response") from None
         duration_ms = round((time.monotonic() - started) * 1000)
-        # The SDK does not validate a 200: a non-JSON body comes back as a str, and missing
-        # fields as None.
-        if not isinstance(message, Message) or message.usage is None:
+        if not _is_complete(message):
             raise RewriteFailed("malformed_response")
 
         tokens_in, tokens_out = message.usage.input_tokens, message.usage.output_tokens
@@ -128,3 +129,15 @@ class ClaudeRewriter:
             duration_ms=duration_ms,
         )
         return message, usage
+
+
+def _is_complete(message: Message) -> bool:
+    # The SDK does not validate a 200: a non-JSON body comes back as a str, and missing
+    # fields as None.
+    return (
+        isinstance(message, Message)
+        and message.content is not None
+        and message.usage is not None
+        and message.usage.input_tokens is not None
+        and message.usage.output_tokens is not None
+    )

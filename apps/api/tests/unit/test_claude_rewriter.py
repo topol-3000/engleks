@@ -57,6 +57,12 @@ def message(
     )
 
 
+def without(field: str) -> httpx2.Response:
+    body = json.loads(message(VALID).content)
+    del body[field]
+    return httpx2.Response(200, json=body)
+
+
 def make(handler: Handler) -> ClaudeRewriter:
     client = DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler))
     return ClaudeRewriter("sk-test", 5, http_client=client)
@@ -184,6 +190,10 @@ async def test_call_failures(handler, reason, requests):
     [
         httpx2.Response(200, text="<html>oops</html>"),
         httpx2.Response(200, json={"hello": 1}),
+        httpx2.Response(200, text='{"id": "msg', headers={"content-type": "application/json"}),
+        without("usage"),
+        without("content"),
+        httpx2.Response(200, json={**json.loads(message(VALID).content), "usage": {}}),
     ],
 )
 async def test_malformed_success_body(response):
